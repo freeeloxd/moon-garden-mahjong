@@ -1,5 +1,6 @@
 // Three numbered suits followed by four winds and three dragons.
 import { randomInt } from 'node:crypto'
+import { honorSets, pointsFor } from './public/points.js'
 import { decideClaim, bestDiscard } from './strategy.js'
 
 export const types = Array.from({length:34}, (_, i) => i)
@@ -64,7 +65,7 @@ export function deal(round=1) {
 function draw(g,i) {
   if (!g.wall.length) {
     g.phase = 'done'
-    g.result = {winner:null}
+    g.result = {winner:null,points:0,bonuses:[]}
     return
   }
   g.turn = i
@@ -88,7 +89,8 @@ function finish(g,i,from=null) {
     g.seats[from].river.pop()
   }
   sorted(p.hand)
-  g.result = {winner:i, from, shape:win(p.hand,p.melds.length)}
+  const bonuses=honorSets(p)
+  g.result = {winner:i, from, shape:win(p.hand,p.melds.length), bonuses, points:pointsFor(bonuses)}
   g.phase='done'
 }
 

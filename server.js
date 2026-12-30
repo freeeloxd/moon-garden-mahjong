@@ -11,7 +11,7 @@ function load(url,type,path='public'+url){
 }
 load('/','text/html; charset=utf-8','public/index.html')
 load('/style.css','text/css')
-for(const js of ['app','tiles','icons']) load('/'+js+'.js','text/javascript')
+for(const js of ['app','tiles','icons','points']) load('/'+js+'.js','text/javascript')
 load('/garden.jpg','image/jpeg')
 load('/mark.svg','image/svg+xml')
 for(const font of ['prata','onest']) {
@@ -41,7 +41,7 @@ const error=(ws,error,fatal=false)=>send(ws,{error,fatal})
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code=()=>Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')
 
-export function createServer({pace=1}={}) {
+export function createServer({pace=1,dealRound=deal}={}) {
   const rooms=new Map()
   const server=http.createServer(serve)
   const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false})
@@ -63,7 +63,7 @@ export function createServer({pace=1}={}) {
     r.touch=Date.now()
     const g=r.game
     if(g?.phase==='done' && !r.counted) {
-      if(g.result.winner!=null) r.players[g.result.winner].score++
+      if(g.result.winner!=null) r.players[g.result.winner].score+=g.result.points
       r.counted=true
     }
     const players=r.players.map(p=>({name:p.name,bot:!!p.bot,online:!!(p.bot||p.ws),
@@ -89,7 +89,7 @@ export function createServer({pace=1}={}) {
   }
 
   function start(r) {
-    r.game=deal((r.game?.round||0)+1)
+    r.game=dealRound((r.game?.round||0)+1)
     r.seq++
     r.counted=false
     for(const p of r.players) p.ready=false

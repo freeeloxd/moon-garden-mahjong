@@ -342,3 +342,16 @@ body:not(.home) .status{left:50%;transform:translateX(-50%);background:#102831ed
 .river:not(:has(.tile)){padding:0}
 .shown{flex-wrap:wrap;row-gap:6px}
 .results>div>div:first-child{overflow-wrap:anywhere}
+.hand-value{color:#152722;background:var(--gold);border-radius:1em;padding:3px 9px;font-weight:600;white-space:nowrap}
+.breakdown{--t:18px;border:1px solid var(--line);border-radius:13px;background:#01151857;padding:10px 15px;margin-bottom:12px}
+.breakdown>div{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);padding:3px 0}
+.breakdown b{font-weight:600;color:var(--ivory);margin-left:auto}
+.breakdown>div:last-child{border-top:1px solid var(--line);padding-top:8px;margin-top:6px;color:var(--gold);font-size:16px}
+.breakdown>div:last-child b{color:inherit}
+@media(max-width:550px){
+  .hand-value{font-size:12px;padding:3px 6px}
+  .myseat:has(.hand-value) .mysets{--t:3.3vw}
+  .myseat:has(.hand-value) .player{flex-shrink:0;max-width:36vw}
+  .prompt span{max-width:52vw;text-align:left}
+  .moves:has([data-choice]) .btn{font-size:13px;padding:0 10px}
+}

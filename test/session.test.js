@@ -72,3 +72,25 @@ test('live table: invite, private views, illegal moves, reconnect and explicit d
   assert.ok((await b.request({type:'leave'})).left)
   assert.equal((await extra.request({type:'resume',code,token})).fatal,true)
 })
+
+test('the actual award is sent once, retained on reconnect, and carried into the rematch',{timeout:4000},async t=>{
+  const {deal}=await import('../game.js')
+  const server=createServer({dealRound(round){
+    const g=deal(round)
+    if(round===1) g.seats[0].hand=[1,2,3,7,7,11,12,13,27,27,27,31,31,31]
+    return g
+  }})
+  const a=client(server),b=client(server)
+  t.after(()=>{a.close();b.close();server.close()})
+  const {code,token,seq}=await a.request({type:'create',solo:true,name:'Тест'})
+  const result=await a.request({type:'play',choice:0,seq})
+  assert.equal(result.game.result.points,4)
+  assert.deepEqual(result.players.map(p=>p.score),[4,0,0,0])
+  a.close()
+  const back=await b.request({type:'resume',code,token})
+  assert.equal(back.players[0].score,4)
+  const next=await b.request({type:'ready'})
+  assert.equal(next.game.round,2)
+  assert.equal(next.players[0].score,4)
+  assert.ok((await b.request({type:'leave'})).left)
+})

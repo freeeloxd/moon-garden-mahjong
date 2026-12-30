@@ -1,3 +1,5 @@
+import {isHonor,pointsFor} from './public/points.js'
+
 // Shanten (distance to a ready hand). Cache Pareto frontiers per suit.
 // Each triple represents complete groups, partial groups and a reserved pair.
 const cache=new Map()
@@ -63,9 +65,22 @@ function visible(v,i) {
   return count([...v.seats[i].hand,...v.seats.flatMap(p=>[...p.river,...p.melds.flatMap(m=>m.tiles)])])
 }
 
-// Among the fastest routes, count live improving draws (ukeire).
-// Late in the hand prefer tiles opponents already discarded, especially
-// against exposed sets. No opponent hand or wall order enters the policy.
+// Use only the hand and public tiles. A lone honor still needs two copies,
+// a pair only needs one and can call it from any discard. One visible copy
+// sharply lowers the singleton's prospects. With two out, the bonus is dead.
+function honorPotential(c,seen,left,d) {
+  const time=Math.min(1,left/50)
+  let value=0
+  for(let t=27;t<34;t++) {
+    const n=c[t],unseen=4-seen[t]
+    if(n>=3) value+=23
+    else if(n===2 && unseen>0) value+=(unseen===2?16:10)*(.35+.65*time)
+    else if(n===1 && unseen>=2 && d>0)
+      value+=(unseen===3?10:4)*time*(d===1?.4:1)
+  }
+  return value
+}
+
 function rank(v,i,hand,open,seen) {
   const c=count(hand)
   let min=10, picks=[]
@@ -82,15 +97,22 @@ function rank(v,i,hand,open,seen) {
     let useful=0
     for(let next=0;next<34;next++) if(seen[next]<4) {
       c[next]++
-      if(distance(c,open)<min) useful+=4-seen[next]
+      if(distance(c,open)<min) {
+        // For a ready hand compare winning copies weighted by actual payout.
+        // Existing exposed bonuses are common to every discard.
+        const bonus=min===0 ? pointsFor(c.slice(27).filter(n=>n>=3))
+          : 1
+        useful+=(4-seen[next])*bonus
+      }
       c[next]--
     }
+    const value=min===0?0:honorPotential(c,seen,v.left,min)
     c[tile]++
-    const edge=tile>=27 ? 5 : Math.abs(4-tile%9)
+    const edge=isHonor(tile) ? 5 : Math.abs(4-tile%9)
     const risk=v.seats.reduce((total,p,j)=>i===j || p.river.includes(tile)
       ? total : total+(1+p.melds.length)*(1-edge*.105)*(1.15-seen[tile]*.13),0)
     const safety=Math.max(0,(40-v.left)/28)*(min===0?.35:1)
-    const score=useful+edge*.065-safety*risk
+    const score=useful+value+edge*.065-safety*risk
     if(score>best.score) best={tile,score,d:min}
   }
   return best
@@ -111,8 +133,10 @@ export function decideClaim(v,i) {
     const kan=op.kind==='kan'
     const {d,score}=kan ? {d:distance(count(rest),melds.length+1),score:1}
       :rank(v,i,rest,melds.length+1,seen)
-    if(d<base || (kan && d===base)) {
-      const value=200*(base-d)+score
+    // Lock in a double even at equal speed. Never break a ready hand for it.
+    const honor=isHonor(op.tiles[0])
+    if(d<base || ((kan || honor) && d===base)) {
+      const value=200*(base-d)+score+(honor?32:0)+(kan?1:0)
       if(value>high){ high=value; choice=k }
     }
   })

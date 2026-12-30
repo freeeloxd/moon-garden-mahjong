@@ -96,7 +96,7 @@ test('nine gates requires the full suit and special hands win on discard without
   assert.deepEqual(options(g,1),[])
   assert.deepEqual(options(g,2),[])
   assert.equal(resolve(g),true)
-  assert.deepEqual(g.result,{winner:1,from:0,shape:'gates'})
+  assert.deepEqual(g.result,{winner:1,from:0,shape:'gates',bonuses:[],points:1})
 })
 test('seven pairs and thirteen orphans win immediately on drawing',()=>{
   for(const [shape,hand,draw] of [
@@ -111,6 +111,6 @@ test('seven pairs and thirteen orphans win immediately on drawing',()=>{
     move(g,0,{index:0})
     resolve(g)
     assert.equal(g.phase,'done')
-    assert.deepEqual(g.result,{winner:1,from:null,shape})
+    assert.deepEqual(g.result,{winner:1,from:null,shape,bonuses:[],points:1})
   }
 })

@@ -1,4 +1,5 @@
 import {icon} from './icons.js'
+import {isHonor,honorSets,pointsFor} from './points.js'
 import {tile,tiles,tileName} from './tiles.js'
 
 const $=s=>document.querySelector(s)
@@ -84,6 +85,11 @@ function rules() {
     '<div><span class="example">'+tiles([20,20])+'</span><p><b>Пара</b> — две одинаковые кости. Её оставляют в руке до победы.</p></div>'+
     '<p>Масти — круги, бамбук и символы. Ветры и драконы не образуют чоу. После взятия сброса группа открывается, а ход переходит к вам. Чтобы отказаться, нажмите «Пас».</p>'+
     '<h3>Победа</h3><p>Можно выиграть и на чужом сбросе. Победа важнее конга и панга, они важнее чоу. При равенстве выигрывает ближайший по ходу игры.</p>'+
+    '<h3>Как считаются очки</h3>'+
+    '<p>Победитель получает 1 очко. Каждый панг или конг из одинаковых ветров или драконов <b>удваивает результат</b>. Это правило действует для всех четырёх ветров и трёх драконов, в том числе в закрытой руке.</p>'+
+    '<div class="score-sample"><span class="example">'+tiles([27,27,27])+'</span><p>Панг Востока <b>×2</b></p></div>'+
+    '<div class="score-sample"><span class="example">'+tiles([31,31,31,31])+'</span><p>Конг красных драконов <b>×2</b></p></div>'+
+    '<p>Если собрать обе группы и выиграть, получится <b>1 × 2 × 2 = 4 очка</b>. Панг, дополненный до конга, считается один раз. За одиночные кости и пары удвоения нет. При ничьей очки не начисляются.</p>'+
     '<h3>Мгновенная победа</h3><p>Соберите одну из этих рук без открытых групп. Игра сама объявит победу, когда придёт последняя кость со стены или из чужого сброса. Кнопку нажимать не нужно.</p>'+
     '<p><b>Семь пар</b> — семь разных пар. Четыре одинаковые кости за две пары не считаются.</p>'+
     '<div class="pattern">'+[0,4,10,14,21,28,31].map(t=>'<span>'+tiles([t,t])+'</span>').join('')+'</div>'+
@@ -91,7 +97,7 @@ function rules() {
     '<div class="pattern">'+tiles([0,8,9,17,18,26,27,28,29,30,31,32,33,33])+'</div>'+
     '<p><b>Девять врат</b> — в одной масти соберите три единицы, три девятки и по одной кости от 2 до 8. Добавьте любую кость этой же масти.</p>'+
     '<div class="pattern">'+tiles([0,0,0,1,2,3,4,4,5,6,7,8,8,8])+'</div>'+
-    '<p>Каждая победа даёт одно очко. Если стена опустела и последний сброс никто не забрал, объявляется ничья. В следующей раздаче Восток переходит к соседу справа.</p>'+
+    '<p>Если стена опустела и последний сброс никто не забрал, объявляется ничья. В следующей раздаче Восток переходит к соседу справа.</p>'+
     button('close','Понятно','check')+'</div>')
 }
 
@@ -142,7 +148,7 @@ function badge(i) {
   const {game:g,players,me}=state, p=players[i], w=(i-(g.round-1)%4+4)%4
   return '<div class="player '+(g.phase==='play' && g.turn===i?'active':'')+'">'+
     '<i title="'+winds[w]+'">'+sign[w]+'</i><b>'+escape(p.name)+(me===i?' · Вы':'')+'</b>'+
-    (p.bot?icon('bot'):'')+'<small title="Победы">'+p.score+'</small></div>'
+    (p.bot?icon('bot'):'')+'<small title="Очки за все раздачи">'+p.score+'</small></div>'
 }
 function opponent(i,pos) {
   const p=state.game.seats[i]
@@ -153,6 +159,17 @@ function river(i,pos) {
   const g=state.game, a=g.seats[i].river
   return '<div class="river '+pos+'">'+a.map((t,k)=>tile(t,g.last?.i===i && k===a.length-1?'last':'')).join('')+'</div>'
 }
+function bonusLabel(o) {
+  if((o.kind==='pon'||o.kind==='kan') && isHonor(o.tiles[0])) return ' ×2'
+  return ''
+}
+
+function handValue(p) {
+  const groups=honorSets(p)
+  if(!groups.length) return ''
+  return '<span class="hand-value" title="Множитель при победе">×'+pointsFor(groups)+'</span>'
+}
+
 function board() {
   const {game:g,me,players,paused}=state
   const p=g.seats[me], can=!paused && g.phase==='play' && g.turn===me
@@ -161,20 +178,27 @@ function board() {
   const action=g.options.length && g.phase==='claim'
   let title=can?'Ваш ход':g.phase==='claim'?action?'Забрать сброс?':'Проверка сброса':'Ходит '+escape(players[g.turn].name)
   let desc=can?sel?tileName(p.hand[selection]):'Выберите кость для сброса':action?tileName(g.last.tile):''
+  if(sel && isHonor(p.hand[selection])) desc+=' · панг или конг ×2'
   if(paused){title='Партия на паузе';desc='Ждём подключения второго игрока'}
   if(g.phase==='done'){title='Раздача завершена';desc=''}
   return '<div class="game"><div class="felt">'+
     opponent(top,'top')+opponent(left,'left')+opponent(right,'right')+
     '<div class="center">'+river(top,'north')+river(left,'west')+river(right,'east')+river(me,'south')+
     '<div class="wall">'+icon('lotus')+'<strong>'+g.left+'</strong><span>в стене</span></div></div>'+
-    '<div class="myseat">'+badge(me)+'<div class="mysets">'+melds(p)+'</div></div></div>'+
+    '<div class="myseat">'+badge(me)+handValue(p)+'<div class="mysets">'+melds(p)+'</div></div></div>'+
     '<div class="moves"><div class="prompt" aria-live="polite"><b>'+title+'</b><span>'+desc+'</span></div>'+
-    (!paused?g.options.map((o,i)=>'<button data-choice="'+i+'" class="btn '+(o.kind==='pass'?'secondary':'primary')+'">'+kind[o.kind]+
+    (!paused?g.options.map((o,i)=>'<button data-choice="'+i+'" class="btn '+(o.kind==='pass'?'secondary':'primary')+'">'+kind[o.kind]+bonusLabel(o)+
       (o.kind==='chi'?'<span class="example">'+tiles([...o.tiles,g.last.tile].sort((a,b)=>a-b))+'</span>':'')+'</button>').join(''):'')+
     (can?button('discard','Сбросить','arrow','primary',!sel):'')+
     (g.phase==='done'?button('result','Итоги','arrow'):'')+'</div>'+
     '<div class="hand '+(can?'playable':'')+'">'+p.hand.map((t,j)=>tile(t,
       (g.fresh && j===p.hand.length-1?'new ':'')+(j===selection?'selected':''),can?j:null)).join('')+'</div></div>'
+}
+function breakdown({points,bonuses}){
+  if(!points) return ''
+  const rows=bonuses.map(b=>'<div>'+tile(b.tile)+'<span>'+kind[b.kind]+' · '+tileName(b.tile)+'</span><b>×2</b></div>').join('')
+  return '<section class="breakdown" aria-label="Подсчёт очков"><div>Победа<b>1</b></div>'+rows+
+    '<div>За раздачу<b>+'+points+' очк.</b></div></section>'
 }
 function result() {
   const {game:g,me,players,paused}=state
@@ -183,6 +207,7 @@ function result() {
   modal('result',draw?'Ничья':w===me?'Вы победили!':'Победа · '+escape(players[w].name),
     '<p>'+(draw?'Кости в стене закончились.':({pairs:'Семь пар',orphans:'Тринадцать сирот',gates:'Девять врат',normal:'Четыре группы и пара'})[shape]+
       (from===null?' · Со стены':' · Сброс игрока '+escape(players[from].name)))+'</p>'+
+    breakdown(g.result)+
     '<div class="results">'+g.seats.map((p,i)=>'<div class="'+(w===i?'winner':'')+'"><div>'+escape(players[i].name)+(i===me?' · Вы':'')+
     '<b>'+players[i].score+' очк.</b></div><div class="shown">'+melds(p)+tiles(p.hand)+'</div></div>').join('')+'</div>'+
     button('ready',ready||paused?'Ждём второго игрока':'Следующая раздача','arrow','primary',ready||paused)+
