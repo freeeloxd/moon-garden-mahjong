@@ -3,7 +3,8 @@ import {icon} from './icons.js'
 export const games={
   mahjong:{title:'Маджонг',art:'/garden.jpg',seats:'2 игрока',mode:'2 бота',practice:'Тренировка с ботами'},
   nardy:{title:'Длинные нарды',art:'/nardy.jpg',seats:'2 игрока',mode:'Можно с ботом',practice:'Сыграть с ботом'},
-  ward:{title:'Тихий корпус',art:'/ward.jpg',seats:'1–2 игрока',mode:'Квест',symbol:'book',practice:'Играть одному'}
+  ward:{title:'Тихий корпус',art:'/ward.jpg',seats:'1–2 игрока',mode:'Квест',symbol:'book',practice:'Играть одному'},
+  reversi:{title:'Реверси',art:'/reversi.jpg',seats:'2 игрока',mode:'Можно с ботом',practice:'Сыграть с ботом'}
 }
 
 export function catalog(ornament) {

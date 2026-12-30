@@ -154,3 +154,38 @@ test('ward: shared clues, stale moves, reconnect, solo continuation and restored
   const again=await a.request({type:'create',kind:'ward',solo:true,name:'Я',checkpoint:next.game.checkpoint})
   assert.deepEqual(again.game,next.game)
 })
+
+test('reversi: online turns, reconnect, scoring and rematch',{timeout:5000}, async t=>{
+  const server=createServer(),a=client(server),b=client(server),c=client(server)
+  t.after(()=>{a.close();b.close();c.close();server.close()})
+  const {code}=await a.request({type:'create',kind:'reversi',name:'А'})
+  const {token}=await b.request({type:'join',code,name:'Б'})
+  let [second,first]=await Promise.all([b.read(),a.request({type:'start'})])
+  assert.deepEqual(second.game.legal,[])
+  const move={type:'play',seq:first.seq,at:19}
+  assert.ok((await b.request(move)).error)
+  ;[second,first]=await Promise.all([b.read(),a.request(move)])
+  assert.deepEqual(second.game.board,first.game.board)
+  assert.ok((await a.request(move)).error)
+  const pause=a.read()
+  b.close()
+  assert.ok((await pause).paused)
+  const before=second.game
+  ;[first,second]=await Promise.all([a.read(),c.request({type:'resume',code,token})])
+  assert.deepEqual(second.game,before)
+  while(first.game.phase==='play') {
+    const i=first.game.turn
+    const at=[first,second][i].game.legal[0].at
+    const clients=[a,c],watch=clients[1-i].read()
+    const reply=await clients[i].request({type:'play',seq:first.seq,at})
+    ;[first,second]=i?[await watch,reply]:[reply,await watch]
+    assert.deepEqual(first.game.counts,second.game.counts)
+  }
+  const scores=first.players.map(p=>p.score)
+  assert.equal(scores.reduce((a,b)=>a+b),first.game.result.points)
+  await Promise.all([c.read(),a.request({type:'ready'})])
+  const [next]=await Promise.all([a.read(),c.request({type:'ready'})])
+  assert.equal(next.game.turn,1)
+  assert.equal(next.game.round,2)
+  assert.deepEqual(next.players.map(p=>p.score),scores)
+})

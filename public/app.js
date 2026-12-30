@@ -1,3 +1,5 @@
+import {createReversiUI,localReversi,saveLocal,restoreLocal} from './reversi.js'
+import {playReversi} from './reversi-rules.js'
 import {createWardUI,savedWard} from './ward.js'
 import {catalog,games} from './hub.js'
 import {createNardyUI} from './backgammon.js'
@@ -14,6 +16,7 @@ const ornament='<div class="ornament" aria-hidden="true"><i></i>'+icon('lotus')+
 const winds=['Восток','Юг','Запад','Север'], sign='東南西北'
 const kind={chi:'Чоу',pon:'Панг',kan:'Конг',win:'Маджонг',pass:'Пас',add:'Дополнить конг',discard:'Сброс'}
 let state=null,ws,selection=-1,notice,activeDialog='',delay=600,pending,locked=false
+const reversi=createReversiUI({main,button,modal,escape,ornament})
 const ward=createWardUI({main,modal,escape,send,toast})
 const nardy=createNardyUI({button,modal,escape})
 function route() {
@@ -35,6 +38,7 @@ window.addEventListener('popstate',()=>{
 let ticket=JSON.parse(sessionStorage.getItem('gardenSeat')||'null')
 const invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
 if(invite && ticket?.code!==invite) ticket=null
+if(!invite && !ticket && current==='reversi') state=restoreLocal()
 
 let audio, sound=localStorage.getItem('moonMute')!=='yes'
 function clickSound(high=false){
@@ -97,6 +101,7 @@ dialog.addEventListener('click',e=>{
   }
 })
 function rules() {
+  if(current==='reversi') return reversi.rules()
   if(current==='ward') return ward.rules()
   if(current==='nardy') return nardy.rules()
   const example=([a,b,c])=>'<span class="example">'+tiles([a,b,c])+'</span>'
@@ -129,6 +134,7 @@ function rules() {
 function home(){
   if(!current) return catalog(ornament)
   const game=games[current]
+  if(current==='reversi') return reversi.home(game)
   if(current==='ward') return ward.home(ornament,game,button)
   return '<section class="hero">'+ornament+'<h1>'+game.title+'</h1>'+
     '<div class="meta"><span>'+icon('group')+game.seats+'</span><em></em><span>'+icon('bot')+game.mode+'</span>'+
@@ -230,6 +236,7 @@ function breakdown({points,bonuses}){
     '<div>За раздачу<b>+'+points+' очк.</b></div></section>'
 }
 function result() {
+  if(current==='reversi') return reversi.result(state)
   if(current==='nardy') return nardy.result(state)
   const {game:g,me,players,paused}=state
   const {winner:w,from,shape}=g.result, draw=w===null
@@ -244,6 +251,7 @@ function result() {
     button('leave','Выйти из комнаты',null,'textbtn'))
 }
 function historyModal(){
+  if(current==='reversi') return reversi.history(state)
   if(current==='nardy') return nardy.history(state)
   const {players,game:g}=state
   modal('history','История ходов','<div class="history">'+(g.log.length?
@@ -252,12 +260,14 @@ function historyModal(){
 }
 
 function updateBoard(){
+  if(current==='reversi') return reversi.render(state)
   main.innerHTML=current==='nardy'?nardy.board(state,selection):board()
   for(const river of main.querySelectorAll('.river')) river.scrollTop=river.scrollHeight
 }
 function render(){
   const g=state?.game
   document.body.className=(!state?'home':g?'playing':'waiting')+' '+(current||'catalog')
+  status.hidden=!!state?.local
   document.title=(games[current]?.title||'Настольные игры')+' · Лунный сад'
   $('.quick-join').hidden=!!current
   $('.home-link').hidden=!!state || !current
@@ -269,7 +279,7 @@ function render(){
     ward.render(state)
     return
   }
-  $('#details').innerHTML=g?'<span>'+(current==='nardy'?'Партия ':'Раздача ')+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
+  $('#details').innerHTML=g?'<span>'+(current==='mahjong'?'Раздача ':'Партия ')+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
   if(g) updateBoard()
   else main.innerHTML=state?lobby():home()
   if(g?.phase==='done' && (!dialog.open || activeDialog==='result')) result()
@@ -277,6 +287,7 @@ function render(){
   if(g && activeDialog==='history' && dialog.open) historyModal()
 }
 function reset(){
+  if(state?.local) saveLocal(null)
   state=ticket=null
   selection=-1
   sessionStorage.removeItem('gardenSeat')
@@ -284,7 +295,20 @@ function reset(){
   dialog.close()
   render()
 }
+function localAction(data) {
+  if(data.type==='leave') return reset()
+  if(data.type==='ready') state=localReversi(state)
+  else {
+    const g=structuredClone(state.game)
+    if(!playReversi(g,g.turn,data)) return
+    if(g.result?.winner!=null) state.players[g.result.winner].score++
+    state.game=g
+  }
+  saveLocal(state)
+  render()
+}
 function send(data) {
+  if(state?.local) return localAction(data)
   if(locked) return
   if(ws.readyState!==1) {
     if(!state && !ticket) pending=data
@@ -361,8 +385,17 @@ document.addEventListener('click',e=>{
   if(b.dataset.game!==undefined && !state) {
     navigate(b.dataset.game)
     render()
+    window.scrollTo(0,0)
   } else if(current==='ward' && a?.startsWith('ward-')) ward.click(a,state)
-  else if(b.dataset.point!==undefined) {
+  else if(a==='rv-local') {
+    pending=null
+    state=localReversi()
+    saveLocal(state)
+    render()
+  } else if(b.dataset.cell!==undefined) {
+    const at=Number(b.dataset.cell)
+    if(reversi.choose(state.game,at)) send({type:'play',seq:state.seq,at})
+  } else if(b.dataset.point!==undefined) {
     const n=Number(b.dataset.point)
     const step=state.game.legal.find(s=>s.from===selection && s.to===n)
     if(step) send({type:'play',action:'step',seq:state.seq,from:selection,die:step.die})
@@ -397,6 +430,9 @@ document.addEventListener('click',e=>{
   else if(a==='history') historyModal()
   else if(a==='result') result()
   else if(a==='leave') {
+    if(state.local && state.game.phase==='done') return reset()
+    if(state.local) return modal('leave','Завершить игру?','<p>Партия и счёт будут сброшены.</p>'+
+      button('yesleave','Завершить','exit')+button('close','Остаться',null,'textbtn'))
     if(!state.game) return send({type:'leave'})
     if(current==='ward') return modal('leave','Выйти из комнаты?',
       '<p>'+(state.game.phase==='done'?'История завершена.':'Вы сможете продолжить с этой главы в том же браузере.')+
