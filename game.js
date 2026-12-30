@@ -106,7 +106,14 @@ export function options(g,i) {
     }
   } else if (g.phase==='claim' && g.turn!==i && !g.answers[i]) {
     const t=g.last.tile
-    if (win([...hand,t],melds.length)) list.push({kind:'win'})
+    const won=win([...hand,t],melds.length)
+    // An announced win preempts every meld. Only an earlier seat with
+    // an eligible win still needs to answer.
+    if (g.answers.some(a=>a?.kind==='win')) {
+      for(let j=(g.turn+1)%4;j!==i;j=(j+1)%4) if(g.answers[j]?.kind==='win') return []
+      return won ? [{kind:'win'},{kind:'pass'}] : []
+    }
+    if (won) list.push({kind:'win'})
     if (c[t]===3 && g.wall.length) list.push({kind:'kan',tiles:[t,t,t]})
     if (c[t]>=2) list.push({kind:'pon',tiles:[t,t]})
     if (t<27 && i===(g.turn+1)%4) {

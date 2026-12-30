@@ -61,7 +61,11 @@ function modal(mode,title,body) {
   if(!dialog.open) dialog.showModal()
   dialog.scrollTop=0
 }
-dialog.addEventListener('close',()=>{activeDialog=''})
+dialog.addEventListener('close',()=>{
+  if(dialog.open) return
+  activeDialog=''
+  pending=null
+})
 dialog.addEventListener('click',e=>{
   if(e.target===dialog && !e.target.closest('button')) {
     const r=dialog.getBoundingClientRect()
@@ -191,12 +195,17 @@ function historyModal(){
     '<p>В этой раздаче пока нет сбросов.</p>')+'</div>')
 }
 
+function updateBoard(){
+  main.innerHTML=board()
+  for(const river of main.querySelectorAll('.river')) river.scrollTop=river.scrollHeight
+}
 function render(){
   const g=state?.game
   document.body.className=!state?'home':g?'playing':'waiting'
   $('[data-do="leave"]').hidden=!state
   $('#details').innerHTML=g?'<span>Раздача '+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
-  main.innerHTML=!state?home():g?board():lobby()
+  if(g) updateBoard()
+  else main.innerHTML=state?lobby():home()
   if(g?.phase==='done' && (!dialog.open || activeDialog==='result')) result()
   if(g?.phase!=='done' && dialog.open && activeDialog==='result') dialog.close()
   if(g && activeDialog==='history' && dialog.open) historyModal()
@@ -213,7 +222,9 @@ function send(data) {
   if(locked) return
   if(ws.readyState!==1) {
     if(!state && !ticket) pending=data
-    toast('Подключаемся к серверу…')
+    const alert=$('dialog[open] [role=alert]')
+    if(alert) alert.textContent='Подключаемся к серверу…'
+    else toast('Подключаемся к серверу…')
     return
   }
   locked=true
@@ -284,7 +295,7 @@ document.addEventListener('click',e=>{
     else {
       selection=n
       const x=window.scrollY
-      main.innerHTML=board()
+      updateBoard()
       $('[data-tile="'+n+'"]')?.focus({preventScroll:true})
       window.scrollTo(0,x)
     }

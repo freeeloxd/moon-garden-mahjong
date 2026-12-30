@@ -1,0 +1,74 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { WebSocket } from 'ws'
+import { createServer } from '../server.js'
+import { Duplex } from 'node:stream'
+import { randomBytes } from 'node:crypto'
+
+// Exercise the actual HTTP upgrade and WebSocket frames using a pair of
+// in-memory streams. No port binding or network access required for tests.
+function client(server) {
+  let handshake=true
+  const toBrowser=new Duplex({read(){},write(data,enc,next){
+    if(handshake) {
+      assert.match(String(data),/101 Switching Protocols/)
+      handshake=false
+    } else toServer.push(Buffer.from(data))
+    next()
+  }})
+  const toServer=new Duplex({read(){},write(data,enc,next){
+    toBrowser.push(Buffer.from(data))
+    next()
+  }})
+  const socket=new WebSocket(null,undefined,{})
+  socket._isServer=false
+  socket.setSocket(toServer,Buffer.alloc(0),{maxPayload:100000})
+  server.emit('upgrade',{url:'/play',method:'GET',headers:{
+    origin:'https://test.local',host:'test.local',upgrade:'websocket',
+    'sec-websocket-version':'13','sec-websocket-key':randomBytes(16).toString('base64')
+  }},toBrowser,Buffer.alloc(0))
+  function read() {return once(socket,'message').then(([data])=>JSON.parse(data))}
+  return {
+    read,
+    async request(msg) {
+      const result=read()
+      socket.send(JSON.stringify(msg))
+      return result
+    },
+    close(){toBrowser.destroy();toServer.destroy()}
+  }
+}
+
+test('live table: invite, private views, illegal moves, reconnect and explicit departure',{timeout:4000},async t=>{
+  const server=createServer()
+  const a=client(server),b=client(server),extra=client(server)
+  t.after(()=>{a.close();b.close();extra.close();server.close()})
+  const {code,token}=await a.request({type:'create',name:'А'})
+  assert.match(code,/^[A-Z2-9]{6}$/)
+  assert.ok((await a.request({type:'start'})).error)
+  const joined=await b.request({type:'join',code,name:'Б'})
+  assert.equal(joined.players.filter(p=>p.bot).length,2)
+  assert.ok(!JSON.stringify(joined).includes(token))
+  assert.ok((await extra.request({type:'join',name:'В',code})).error)
+  assert.ok((await b.request({type:'start'})).error)
+  const [second,first]=await Promise.all([b.read(),a.request({type:'start'})])
+  assert.equal(first.game.seats[first.me].hand.length,14)
+  assert.equal(second.game.seats[first.me].hand,null)
+  assert.equal(first.game.seats[second.me].hand,null)
+  assert.ok((await b.request({type:'play',index:0,seq:first.seq})).error)
+  const pause=b.read()
+  a.close()
+  assert.equal((await pause).paused,true)
+  const back=await extra.request({type:'resume',code,token})
+  assert.equal(back.paused,false)
+  assert.deepEqual(back.game,first.game)
+  const after=await extra.request({type:'play',index:0,seq:back.seq})
+  assert.equal(after.game.last.tile,first.game.seats[0].hand[0])
+  assert.equal(after.game.phase,'claim')
+  const [solo,exit]=await Promise.all([b.read(),extra.request({type:'leave'})])
+  assert.equal(exit.left,true)
+  assert.equal(solo.players[0].bot,true)
+  assert.ok((await b.request({type:'leave'})).left)
+  assert.equal((await extra.request({type:'resume',code,token})).fatal,true)
+})

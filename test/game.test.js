@@ -90,9 +90,11 @@ test('nine gates requires the full suit and special hands win on discard without
   const g=deal()
   g.seats[0].hand=[12]
   g.seats[1].hand=gates
-  g.seats[2].hand=g.seats[3].hand=[30]
+  g.seats[2].hand=[12,12]
+  g.seats[3].hand=[30]
   move(g,0,{index:0})
   assert.deepEqual(options(g,1),[])
+  assert.deepEqual(options(g,2),[])
   assert.equal(resolve(g),true)
   assert.deepEqual(g.result,{winner:1,from:0,shape:'gates'})
 })
