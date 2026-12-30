@@ -4,20 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#061e21">
-  <title>Маджонг · Лунный сад</title>
-  <meta name="description" content="Маджонг на четверых. Пригласите второго игрока за стол с двумя ботами или сыграйте тренировочную партию.">
+  <title>Лунный сад · Настольные игры</title>
+  <meta name="description" content="Маджонг и длинные нарды онлайн. Играйте вдвоём по приглашению или тренируйтесь с ботами.">
   <link rel="icon" href="/mark.svg">
-  <link rel="preload" href="/garden.jpg" as="image">
+  <link rel="preload" href="/lake.jpg" as="image">
   <link rel="preload" href="/prata-cyrillic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/hub.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <div id="scene" aria-hidden="true"></div>
   <header>
     <div class="brand"><img alt="" src="/mark.svg" width="48" height="48"><span>Лунный сад</span></div>
+    <button class="glass home-link" data-game="">Все игры</button>
     <div id="details"></div>
     <nav aria-label="Меню игры">
+      <button data-do="join" class="glass quick-join">Войти по коду</button>
       <button data-do="rules" class="glass help" title="Правила игры" aria-label="Правила игры"><span>Правила</span></button>
       <button data-do="sound" class="glass"></button>
       <button data-do="fullscreen" class="glass"></button>

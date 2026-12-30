@@ -28,7 +28,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #fff3bd;outline-offse
 [hidden]{display:none!important}
 .icon{width:21px;height:21px;flex-shrink:0;display:block}
 #scene{position:fixed;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(0,14,17,.32),rgba(1,21,24,.12) 41%,transparent 60%),
-  linear-gradient(0deg,#00101485,transparent 23%,transparent 84%,#00111640),url(/garden.jpg) 55% center /cover no-repeat}
+  linear-gradient(0deg,#00101485,transparent 23%,transparent 84%,#00111640),var(--artwork,url(/garden.jpg)) 55% center /cover no-repeat}
 header{height:var(--bar);display:flex;align-items:center;justify-content:space-between;margin:0 var(--edge);gap:20px;position:relative;z-index:2}
 .brand,nav,#details,.glass,.hero,.meta,.meta span,.btn,.status,.ornament,.roomcode,.roster>div,.example,.rules>div,.history>div{display:flex;align-items:center}
 .brand{gap:14px;color:var(--ivory);font:23px Prata,Georgia,serif;letter-spacing:.02em;white-space:nowrap;text-shadow:0 2px 6px #001c1a}
@@ -190,7 +190,7 @@ body:not(.home) .status{left:50%;transform:translateX(-50%);background:#102831ed
 @media(max-aspect-ratio:1.059), (max-width:760px) and (orientation:portrait){
   body.home,body.waiting{--bar:74px;--art:min(100vw,51svh);--edge:5vw}
   body:not(.playing) #scene{background:linear-gradient(180deg,#00151b70,transparent 19%,transparent 69%,#041b1f 100%) top center / 100% var(--art) no-repeat,
-    url(/garden.jpg) 95% top / auto var(--art) no-repeat,#041b1f}
+    var(--artwork,url(/garden.jpg)) 95% top / auto var(--art) no-repeat,#041b1f}
   body:not(.playing) header{position:absolute;inset:0 0 auto;gap:8px}
   body:not(.playing) .brand{font-size:18px;gap:8px}
   body:not(.playing) .brand img{width:34px}

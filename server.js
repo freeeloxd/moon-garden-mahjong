@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {randomBytes,randomInt} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {WebSocketServer, WebSocket} from 'ws'
-import {deal,view,options,resolve,move,botMove} from './game.js'
+import {tables} from './tables.js'
 
 const files=new Map()
 function load(url,type,path='public'+url){
@@ -11,7 +11,10 @@ function load(url,type,path='public'+url){
 }
 load('/','text/html; charset=utf-8','public/index.html')
 load('/style.css','text/css')
-for(const js of ['app','tiles','icons','points']) load('/'+js+'.js','text/javascript')
+load('/hub.css','text/css')
+load('/nardy.jpg','image/jpeg')
+for(const js of ['app','tiles','icons','points','hub','backgammon']) load('/'+js+'.js','text/javascript')
+load('/lake.jpg','image/jpeg')
 load('/garden.jpg','image/jpeg')
 load('/mark.svg','image/svg+xml')
 for(const font of ['prata','onest']) {
@@ -41,7 +44,7 @@ const error=(ws,error,fatal=false)=>send(ws,{error,fatal})
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code=()=>Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')
 
-export function createServer({pace=1,dealRound=deal}={}) {
+export function createServer({pace=1,dealRound=tables.mahjong.start}={}) {
   const rooms=new Map()
   const server=http.createServer(serve)
   const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false})
@@ -70,26 +73,18 @@ export function createServer({pace=1,dealRound=deal}={}) {
       score:p.score,ready:!!(p.bot||p.ready)}))
     const paused=pause(r)
     for(const [i,p] of r.players.entries()) if(p.ws) {
-      send(p.ws,{code:r.code,solo:r.solo,me:i,host:r.host,token:p.token,players,paused,
-        game:g?view(g,i):null,seq:r.seq})
+      send(p.ws,{kind:r.kind,code:r.code,solo:r.solo,me:i,host:r.host,token:p.token,players,paused,
+        game:g?r.table.view(g,i):null,seq:r.seq})
     }
     if (!g || paused || g.phase==='done') return
     const later=(ms,fn)=>{r.timer=setTimeout(()=>{if(fn()!==false) r.seq++;publish(r)},ms*pace)}
-    if (g.phase==='play') {
-      if (players[g.turn].bot) later(1000+randomInt(420),()=>move(g,g.turn,botMove(g,g.turn)))
-    } else {
-      const pending=[0,1,2,3].filter(i=>options(g,i).length)
-      if (pending.length===0 || pending.some(i=>players[i].bot)) {
-        later(550,()=>{
-          for(const j of pending) if(players[j].bot) move(g,j,botMove(g,j))
-          return resolve(g)
-        })
-      }
-    }
+    const job=r.table.next(g,players)
+    if(job) later(...job)
   }
 
   function start(r) {
-    r.game=dealRound((r.game?.round||0)+1)
+    const startRound=r.kind==='mahjong'?dealRound:r.table.start
+    r.game=startRound((r.game?.round||0)+1)
     r.seq++
     r.counted=false
     for(const p of r.players) p.ready=false
@@ -103,7 +98,7 @@ export function createServer({pace=1,dealRound=deal}={}) {
     p.ws=null
     if(explicit) {
       r.players[i]=r.game?{...bot('Хару'),score:p.score}:empty()
-      if(r.host===i) r.host=(i+2)%4
+      if(r.host===i) r.host=r.players.findIndex((p,j)=>j!==i && !p.bot)
       if(!r.players.some(p=>p.token)) return dispose(r)
       if(r.game?.phase==='done' && r.players.every(p=>p.bot||p.ready)) start(r)
     }
@@ -126,7 +121,11 @@ export function createServer({pace=1,dealRound=deal}={}) {
         if(rooms.size>=300) return error(ws,'Все столы заняты. Попробуйте позже.')
         let key
         do {key=code()} while(rooms.has(key))
-        r={code:key,host:0,solo:msg.solo===true,players:[empty(),bot('Рэн'),msg.solo===true?bot('Юки'):empty(),bot('Мэй')],seq:0}
+        const kind=msg.kind??'mahjong'
+        if(typeof kind!=='string' || !Object.hasOwn(tables,kind)) return error(ws,'Игра не найдена.')
+        const table=tables[kind],solo=msg.solo===true
+        const players=table.seats.map((name,j)=>name?bot(name):solo&&j?bot(table.training):empty())
+        r={code:key,kind,table,host:0,solo,players,seq:0}
         rooms.set(key,r)
         i=0
       } else {
@@ -155,9 +154,10 @@ export function createServer({pace=1,dealRound=deal}={}) {
     else if(msg.type==='ready' && r.game?.phase==='done') {
       r.players[i].ready=true
       if(r.players.every(p=>p.bot||p.ready)) start(r)
-    } else if(msg.type==='play' && r.game && msg.seq===r.seq && move(r.game,i,msg)) {
-      // Keep the same action number while another seat answers this discard.
-      if(r.game.phase==='play' || Number.isInteger(msg.index) || r.game.phase==='done') r.seq++
+    } else if(msg.type==='play' && r.game && msg.seq===r.seq) {
+      const played=r.table.play(r.game,i,msg)
+      if(!played) return error(ws,'Действие уже недоступно.')
+      if(played!=='answer') r.seq++
     } else return error(ws,'Действие уже недоступно.')
     publish(r)
   }

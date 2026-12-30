@@ -1,3 +1,5 @@
+import {catalog,games} from './hub.js'
+import {createNardyUI} from './backgammon.js'
 import {icon} from './icons.js'
 import {isHonor,honorSets,pointsFor} from './points.js'
 import {tile,tiles,tileName} from './tiles.js'
@@ -11,6 +13,23 @@ const ornament='<div class="ornament" aria-hidden="true"><i></i>'+icon('lotus')+
 const winds=['Восток','Юг','Запад','Север'], sign='東南西北'
 const kind={chi:'Чоу',pon:'Панг',kan:'Конг',win:'Маджонг',pass:'Пас',add:'Дополнить конг',discard:'Сброс'}
 let state=null,ws,selection=-1,notice,activeDialog='',delay=600,pending,locked=false
+const nardy=createNardyUI({button,modal,escape})
+function route() {
+  const params=new URL(location.href).searchParams
+  const key=params.get('game')
+  return Object.hasOwn(games,key)?key:params.has('room')?'mahjong':''
+}
+let current=route()
+function navigate(game,replace=false) {
+  current=game
+  history[replace?'replaceState':'pushState'](null,'',game?'/?game='+game:'/')
+}
+window.addEventListener('popstate',()=>{
+  if(state || ticket) return navigate(current,true)
+  dialog.close()
+  current=route()
+  render()
+})
 let ticket=JSON.parse(sessionStorage.getItem('gardenSeat')||'null')
 const invite=new URL(location.href).searchParams.get('room')?.toUpperCase()
 if(invite && ticket?.code!==invite) ticket=null
@@ -45,6 +64,8 @@ function tools(){
   }
   $('[data-do="fullscreen"]').hidden=!document.fullscreenEnabled
 }
+$('.quick-join').insertAdjacentHTML('afterbegin',icon('enter'))
+$('.home-link').insertAdjacentHTML('afterbegin',icon('grid'))
 $('.help').insertAdjacentHTML('afterbegin',icon('book'))
 document.addEventListener('fullscreenchange',tools)
 tools()
@@ -74,6 +95,7 @@ dialog.addEventListener('click',e=>{
   }
 })
 function rules() {
+  if(current==='nardy') return nardy.rules()
   const example=([a,b,c])=>'<span class="example">'+tiles([a,b,c])+'</span>'
   modal('rules','Правила игры','<div class="rules">'+
     '<p>Упрощённый маджонг на четверых. Каждый играет за себя. Соберите <b>четыре группы и одну пару</b>, затем нажмите «Маджонг».</p>'+
@@ -102,17 +124,19 @@ function rules() {
 }
 
 function home(){
-  return '<section class="hero">'+ornament+'<h1>Маджонг</h1>'+
-    '<div class="meta"><span>'+icon('group')+'2 игрока</span><em></em><span>'+icon('bot')+
-    '2 бота</span><em></em><span title="Сложность ботов">'+icon('bars')+'Выше среднего</span></div>'+
+  if(!current) return catalog(ornament)
+  const game=games[current]
+  return '<section class="hero">'+ornament+'<h1>'+game.title+'</h1>'+
+    '<div class="meta"><span>'+icon('group')+game.seats+'</span><em></em><span>'+icon('bot')+game.mode+'</span>'+
+    (current==='mahjong'?'<em></em><span title="Сложность ботов">'+icon('bars')+'Выше среднего</span>':'')+'</div>'+
     '<div class="actions">'+button('create','Создать комнату','plus')+
     button('join','Войти по коду','enter','secondary')+
-    button('solo','Тренировка с ботами','cap','textbtn')+'</div></section>'
+    button('solo',game.practice,'cap','textbtn')+'</div></section>'
 }
 function entry(mode,code='') {
   const join=mode==='join'
   modal(mode,join?'Войти в комнату':'Создать комнату',
-    '<form><p>'+(join?'Укажите своё имя и код из приглашения.':'Пригласите второго игрока по ссылке или коду. Два бота уже за столом.')+'</p>'+
+    '<form><p>'+(join?'Укажите своё имя и код из приглашения.':'Пригласите второго игрока по ссылке или коду.'+(current==='mahjong'?' Два бота уже за столом.':''))+'</p>'+
     '<label>Ваше имя<input name="name" maxlength="16" placeholder="Введите имя" required autocomplete="nickname" value="'+escape(localStorage.getItem('moonName'))+'"></label>'+
     (join?'<label>Код комнаты<input name="code" class="code" minlength="6" maxlength="6" placeholder="6 символов" required autocomplete="off" value="'+escape(code)+'"></label>':'')+
     '<div role="alert"></div><button class="btn primary" type="submit">'+(join?'Войти в комнату':'Создать комнату')+icon('arrow')+'</button></form>')
@@ -126,15 +150,15 @@ dialog.addEventListener('submit',e=>{
   const name=data.get('name').trim()
   if(!name) return $('[role="alert"]').textContent='Введите имя.'
   localStorage.setItem('moonName',name)
-  send({type:activeDialog,name,code:data.get('code')?.trim().toUpperCase()})
+  send({type:activeDialog,kind:current,name,code:data.get('code')?.trim().toUpperCase()})
 })
 
 function lobby(){
   const {players,host,me,code,paused}=state
-  return '<section class="lobby"><h2>Комната</h2><p>Отправьте ссылку или код второму игроку</p>'+
+  return '<section class="lobby"><h2>'+games[current].title+'</h2><p>Отправьте ссылку или код второму игроку</p>'+
     '<button class="roomcode" data-do="code" title="Скопировать код">'+code+icon('copy')+'</button>'+
     button('link','Скопировать ссылку','link','secondary')+
-    '<div class="roster">'+[me,(me+2)%4,1,3].map(i=>{
+    '<div class="roster">'+[me,...players.map((_,i)=>i).filter(i=>i!==me).sort((a,b)=>Number(players[a].bot)-Number(players[b].bot))].map(i=>{
       const p=players[i]
       return '<div class="'+(p.online?'':'vacant')+'">'+icon(p.bot?'bot':'user')+'<b>'+escape(p.name||'Ждём игрока')+'</b><small>'+
         (p.bot?'Бот · Выше среднего':!p.name?'Свободно':!p.online?'Нет связи':i===me?'Вы':'В сети')+'</small></div>'
@@ -201,6 +225,7 @@ function breakdown({points,bonuses}){
     '<div>За раздачу<b>+'+points+' очк.</b></div></section>'
 }
 function result() {
+  if(current==='nardy') return nardy.result(state)
   const {game:g,me,players,paused}=state
   const {winner:w,from,shape}=g.result, draw=w===null
   const ready=players[me].ready
@@ -214,6 +239,7 @@ function result() {
     button('leave','Выйти из комнаты',null,'textbtn'))
 }
 function historyModal(){
+  if(current==='nardy') return nardy.history(state)
   const {players,game:g}=state
   modal('history','История ходов','<div class="history">'+(g.log.length?
     g.log.slice().reverse().map(a=>'<div>'+tile(a.tile)+'<b>'+escape(players[a.i].name)+'</b><span>'+kind[a.kind]+' · '+tileName(a.tile)+'</span></div>').join(''):
@@ -221,14 +247,18 @@ function historyModal(){
 }
 
 function updateBoard(){
-  main.innerHTML=board()
+  main.innerHTML=current==='nardy'?nardy.board(state,selection):board()
   for(const river of main.querySelectorAll('.river')) river.scrollTop=river.scrollHeight
 }
 function render(){
   const g=state?.game
-  document.body.className=!state?'home':g?'playing':'waiting'
+  document.body.className=(!state?'home':g?'playing':'waiting')+' '+(current||'catalog')
+  document.title=(games[current]?.title||'Настольные игры')+' · Лунный сад'
+  $('.quick-join').hidden=!!current
+  $('.home-link').hidden=!!state || !current
+  $('.help').hidden=!current
   $('[data-do="leave"]').hidden=!state
-  $('#details').innerHTML=g?'<span>Раздача '+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
+  $('#details').innerHTML=g?'<span>'+(current==='nardy'?'Партия ':'Раздача ')+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
   if(g) updateBoard()
   else main.innerHTML=state?lobby():home()
   if(g?.phase==='done' && (!dialog.open || activeDialog==='result')) result()
@@ -239,7 +269,7 @@ function reset(){
   state=ticket=null
   selection=-1
   sessionStorage.removeItem('gardenSeat')
-  history.replaceState(null,'','/')
+  navigate(current,true)
   dialog.close()
   render()
 }
@@ -283,11 +313,11 @@ function connect(){
       dialog.close()
       ticket={code:msg.code,token:msg.token}
       sessionStorage.setItem('gardenSeat',JSON.stringify(ticket))
-      history.replaceState(null,'','/')
+      navigate(msg.kind||'mahjong',true)
     }
     if(!before || state.seq!==msg.seq || msg.paused) selection=-1
-    if (g && (!before || g.log.length!==before.log.length || g.phase!==before.phase))
-      clickSound((g.turn===msg.me && g.phase==='play') || !!g.options.length)
+    if (g && (!before || g.log.length!==before.log.length || g.phase!==before.phase || g.steps?.length!==before.steps?.length))
+      clickSound((g.turn===msg.me && g.phase==='play') || !!g.options?.length || (msg.kind==='nardy' && g.turn===msg.me))
     state=msg
     render()
   }
@@ -300,7 +330,7 @@ function connect(){
   }
 }
 async function copy(codeOnly) {
-  const str=codeOnly?state.code:location.origin+'/?room='+state.code
+  const str=codeOnly?state.code:location.origin+'/?room='+state.code+'&game='+current
   try {
     await navigator.clipboard.writeText(str)
     toast(codeOnly?'Код скопирован':'Ссылка скопирована')
@@ -314,7 +344,22 @@ document.addEventListener('click',e=>{
   if(!b || b.disabled) return
   const a=b.dataset.do
   if(a!=='sound') clickSound()
-  if(b.dataset.tile!==undefined) {
+  if(b.dataset.game!==undefined && !state) {
+    navigate(b.dataset.game)
+    render()
+  } else if(b.dataset.point!==undefined) {
+    const n=Number(b.dataset.point)
+    const step=state.game.legal.find(s=>s.from===selection && s.to===n)
+    if(step) send({type:'play',action:'step',seq:state.seq,from:selection,die:step.die})
+    else {
+      selection=selection===n?-1:n
+      updateBoard()
+      $('[data-point="'+n+'"]')?.focus({preventScroll:true})
+    }
+  } else if(a?.startsWith('nard-')) {
+    const [,action,die]=a.split('-')
+    send({type:'play',action,seq:state.seq,from:selection,die:Number(die)})
+  } else if(b.dataset.tile!==undefined) {
     const n=Number(b.dataset.tile)
     if(n===selection) send({type:'play',index:n,seq:state.seq})
     else {
@@ -326,7 +371,7 @@ document.addEventListener('click',e=>{
     }
   } else if(b.dataset.choice!==undefined) send({type:'play',choice:Number(b.dataset.choice),seq:state.seq})
   else if(a==='create'||a==='join') entry(a)
-  else if(a==='solo') send({type:'create',solo:true,name:localStorage.getItem('moonName')||'Игрок'})
+  else if(a==='solo') send({type:'create',kind:current,solo:true,name:localStorage.getItem('moonName')||'Игрок'})
   else if(a==='sound'){sound=!sound;localStorage.setItem('moonMute',sound?'no':'yes');tools();clickSound()}
   else if(a==='fullscreen') (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>toast('Полноэкранный режим недоступен'))
   else if(a==='rules') rules()
