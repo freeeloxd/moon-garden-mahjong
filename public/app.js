@@ -1,3 +1,4 @@
+import {createWardUI,savedWard} from './ward.js'
 import {catalog,games} from './hub.js'
 import {createNardyUI} from './backgammon.js'
 import {icon} from './icons.js'
@@ -13,6 +14,7 @@ const ornament='<div class="ornament" aria-hidden="true"><i></i>'+icon('lotus')+
 const winds=['Восток','Юг','Запад','Север'], sign='東南西北'
 const kind={chi:'Чоу',pon:'Панг',kan:'Конг',win:'Маджонг',pass:'Пас',add:'Дополнить конг',discard:'Сброс'}
 let state=null,ws,selection=-1,notice,activeDialog='',delay=600,pending,locked=false
+const ward=createWardUI({main,modal,escape,send,toast})
 const nardy=createNardyUI({button,modal,escape})
 function route() {
   const params=new URL(location.href).searchParams
@@ -95,6 +97,7 @@ dialog.addEventListener('click',e=>{
   }
 })
 function rules() {
+  if(current==='ward') return ward.rules()
   if(current==='nardy') return nardy.rules()
   const example=([a,b,c])=>'<span class="example">'+tiles([a,b,c])+'</span>'
   modal('rules','Правила игры','<div class="rules">'+
@@ -126,6 +129,7 @@ function rules() {
 function home(){
   if(!current) return catalog(ornament)
   const game=games[current]
+  if(current==='ward') return ward.home(ornament,game,button)
   return '<section class="hero">'+ornament+'<h1>'+game.title+'</h1>'+
     '<div class="meta"><span>'+icon('group')+game.seats+'</span><em></em><span>'+icon('bot')+game.mode+'</span>'+
     (current==='mahjong'?'<em></em><span title="Сложность ботов">'+icon('bars')+'Выше среднего</span>':'')+'</div>'+
@@ -139,6 +143,7 @@ function entry(mode,code='') {
     '<form><p>'+(join?'Укажите своё имя и код из приглашения.':'Пригласите второго игрока по ссылке или коду.'+(current==='mahjong'?' Два бота уже за столом.':''))+'</p>'+
     '<label>Ваше имя<input name="name" maxlength="16" placeholder="Введите имя" required autocomplete="nickname" value="'+escape(localStorage.getItem('moonName'))+'"></label>'+
     (join?'<label>Код комнаты<input name="code" class="code" minlength="6" maxlength="6" placeholder="6 символов" required autocomplete="off" value="'+escape(code)+'"></label>':'')+
+    (!join && current==='ward'?ward.saveOption():'')+
     '<div role="alert"></div><button class="btn primary" type="submit">'+(join?'Войти в комнату':'Создать комнату')+icon('arrow')+'</button></form>')
   const field=$(join && !code && localStorage.getItem('moonName')?'[name="code"]':'[name="name"]')
   field.focus()
@@ -150,7 +155,7 @@ dialog.addEventListener('submit',e=>{
   const name=data.get('name').trim()
   if(!name) return $('[role="alert"]').textContent='Введите имя.'
   localStorage.setItem('moonName',name)
-  send({type:activeDialog,kind:current,name,code:data.get('code')?.trim().toUpperCase()})
+  send({type:activeDialog,kind:current,name,checkpoint:data.has('resume')?savedWard():undefined,code:data.get('code')?.trim().toUpperCase()})
 })
 
 function lobby(){
@@ -258,6 +263,12 @@ function render(){
   $('.home-link').hidden=!!state || !current
   $('.help').hidden=!current
   $('[data-do="leave"]').hidden=!state
+  if(current==='ward' && g){
+    $('#details').innerHTML='<button data-do="ward-journal" class="glass w-book">'+icon('history')+'Журнал</button>'
+    if(activeDialog==='journal' && dialog.open) dialog.close()
+    ward.render(state)
+    return
+  }
   $('#details').innerHTML=g?'<span>'+(current==='nardy'?'Партия ':'Раздача ')+g.round+'</span><button class="glass" data-do="history" aria-label="История ходов" title="История ходов">'+icon('history')+'</button>':''
   if(g) updateBoard()
   else main.innerHTML=state?lobby():home()
@@ -339,6 +350,9 @@ async function copy(codeOnly) {
     $('dialog input').select()
   }
 }
+document.addEventListener('keydown',e=>{
+  if(current==='ward' && state?.game && !dialog.open) ward.keyboard(e,state)
+})
 document.addEventListener('click',e=>{
   const b=e.target.closest('button')
   if(!b || b.disabled) return
@@ -347,7 +361,8 @@ document.addEventListener('click',e=>{
   if(b.dataset.game!==undefined && !state) {
     navigate(b.dataset.game)
     render()
-  } else if(b.dataset.point!==undefined) {
+  } else if(current==='ward' && a?.startsWith('ward-')) ward.click(a,state)
+  else if(b.dataset.point!==undefined) {
     const n=Number(b.dataset.point)
     const step=state.game.legal.find(s=>s.from===selection && s.to===n)
     if(step) send({type:'play',action:'step',seq:state.seq,from:selection,die:step.die})
@@ -383,6 +398,10 @@ document.addEventListener('click',e=>{
   else if(a==='result') result()
   else if(a==='leave') {
     if(!state.game) return send({type:'leave'})
+    if(current==='ward') return modal('leave','Выйти из комнаты?',
+      '<p>'+(state.game.phase==='done'?'История завершена.':'Вы сможете продолжить с этой главы в том же браузере.')+
+      (state.players.some((p,i)=>i!==state.me && !p.bot)?' Второй игрок сможет продолжить один.':'')+'</p>'+
+      button('yesleave','Выйти','exit')+button('close','Остаться',null,'textbtn'))
     modal('leave','Выйти из комнаты?','<p>'+(state.players.some((p,i)=>i!==state.me && !p.bot)?
       'Ваше место займёт бот. Вернуться в эту партию не получится.':'Партия и счёт будут сброшены.')+'</p>'+
       button('yesleave','Выйти','exit')+button('close','Остаться',null,'textbtn'))

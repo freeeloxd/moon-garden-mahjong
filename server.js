@@ -12,8 +12,10 @@ function load(url,type,path='public'+url){
 load('/','text/html; charset=utf-8','public/index.html')
 load('/style.css','text/css')
 load('/hub.css','text/css')
+load('/ward.css','text/css')
+load('/ward.jpg','image/jpeg')
 load('/nardy.jpg','image/jpeg')
-for(const js of ['app','tiles','icons','points','hub','backgammon']) load('/'+js+'.js','text/javascript')
+for(const js of ['ward','app','tiles','icons','points','hub','backgammon']) load('/'+js+'.js','text/javascript')
 load('/lake.jpg','image/jpeg')
 load('/garden.jpg','image/jpeg')
 load('/mark.svg','image/svg+xml')
@@ -84,7 +86,9 @@ export function createServer({pace=1,dealRound=tables.mahjong.start}={}) {
 
   function start(r) {
     const startRound=r.kind==='mahjong'?dealRound:r.table.start
-    r.game=startRound((r.game?.round||0)+1)
+    const round=(r.game?.round||0)+1
+    r.game=r.kind==='ward'?startRound(round,r.checkpoint):startRound(round)
+    delete r.checkpoint
     r.seq++
     r.counted=false
     for(const p of r.players) p.ready=false
@@ -97,7 +101,7 @@ export function createServer({pace=1,dealRound=tables.mahjong.start}={}) {
     const p=r.players[i]
     p.ws=null
     if(explicit) {
-      r.players[i]=r.game?{...bot('Хару'),score:p.score}:empty()
+      r.players[i]=r.game?{...bot(r.kind==='ward'?'':'Хару'),score:p.score}:empty()
       if(r.host===i) r.host=r.players.findIndex((p,j)=>j!==i && !p.bot)
       if(!r.players.some(p=>p.token)) return dispose(r)
       if(r.game?.phase==='done' && r.players.every(p=>p.bot||p.ready)) start(r)
@@ -126,6 +130,7 @@ export function createServer({pace=1,dealRound=tables.mahjong.start}={}) {
         const table=tables[kind],solo=msg.solo===true
         const players=table.seats.map((name,j)=>name?bot(name):solo&&j?bot(table.training):empty())
         r={code:key,kind,table,host:0,solo,players,seq:0}
+        if(kind==='ward') r.checkpoint=msg.checkpoint
         rooms.set(key,r)
         i=0
       } else {

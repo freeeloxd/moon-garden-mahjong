@@ -2,7 +2,8 @@ import {icon} from './icons.js'
 
 export const games={
   mahjong:{title:'Маджонг',art:'/garden.jpg',seats:'2 игрока',mode:'2 бота',practice:'Тренировка с ботами'},
-  nardy:{title:'Длинные нарды',art:'/nardy.jpg',seats:'2 игрока',mode:'Можно с ботом',practice:'Сыграть с ботом'}
+  nardy:{title:'Длинные нарды',art:'/nardy.jpg',seats:'2 игрока',mode:'Можно с ботом',practice:'Сыграть с ботом'},
+  ward:{title:'Тихий корпус',art:'/ward.jpg',seats:'1–2 игрока',mode:'Квест',symbol:'book',practice:'Играть одному'}
 }
 
 export function catalog(ornament) {
@@ -10,6 +11,6 @@ export function catalog(ornament) {
     Object.entries(games).map(([id,g])=>
       '<button class="cover" data-game="'+id+'"><img alt="" src="'+g.art+'">'+
       '<span class="caption"><span class="game-name">'+g.title+'</span>'+
-      '<span class="meta"><span>'+icon('group')+g.seats+'</span><em></em><span>'+icon('bot')+g.mode+'</span></span></span>'+
+      '<span class="meta"><span>'+icon('group')+g.seats+'</span><em></em><span>'+icon(g.symbol||'bot')+g.mode+'</span></span></span>'+
       '<span class="open-game">'+icon('arrow')+'</span></button>').join('')+'</div></section>'
 }

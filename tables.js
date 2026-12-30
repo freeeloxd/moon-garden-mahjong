@@ -1,3 +1,4 @@
+import {wardTable} from './ward.js'
 import {randomInt} from 'node:crypto'
 import {deal,view,options,resolve,move,botMove} from './game.js'
 import {newMatch,playNardy,nardyBot} from './nardy.js'
@@ -5,6 +6,7 @@ import {newMatch,playNardy,nardyBot} from './nardy.js'
 // A table supplies its seats, per-player view, move validation and next
 // scheduled server action. Invitations, reconnects and scores are shared.
 export const tables={
+  ward:wardTable,
   mahjong:{
     seats:[null,'Рэн',null,'Мэй'], training:'Юки', start:deal,view,
     play(g,i,msg) {
